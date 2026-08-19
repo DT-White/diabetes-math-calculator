@@ -1,0 +1,13 @@
+{
+  "name": "Steve's Sidekick",
+  "short_name": "Steve's Sidekick",
+  "description": "Configurable meal math for protein and fat carb equivalents.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f5ee",
+  "theme_color": "#0b6d58",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

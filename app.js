@@ -1,0 +1,106 @@
+const suppliedDefaults = {
+  scaling: [
+    { min: 0, max: 9, multiplier: 0 },
+    { min: 10, max: 19, multiplier: .25 },
+    { min: 20, max: 29, multiplier: .5 },
+    { min: 30, max: 39, multiplier: .67 },
+    { min: 40, max: 49, multiplier: .75 },
+    { min: 50, max: null, multiplier: 1 }
+  ],
+  timing: [
+    { upTo: 1, hours: 3 }, { upTo: 2, hours: 4 }, { upTo: 3, hours: 5 }, { upTo: 4, hours: 8 }
+  ],
+  proteinAdjustments: [ { hours: 4, multiplier: .75 }, { hours: 5, multiplier: .6 }, { hours: 8, multiplier: .38 } ]
+};
+
+let settings = JSON.parse(JSON.stringify(suppliedDefaults));
+const $ = id => document.getElementById(id);
+const fmt = (value, digits = 2) => Number(value).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+const readNumber = id => Math.max(0, Number($(id).value) || 0);
+
+function renderSettings() {
+  $('scaling-table').querySelector('tbody').innerHTML = settings.scaling.map((band, i) => `
+    <tr><td><input aria-label="Band ${i + 1} minimum grams" class="scale-min" data-index="${i}" type="number" min="0" step="0.1" value="${band.min}"></td>
+    <td><input aria-label="Band ${i + 1} maximum grams" class="scale-max" data-index="${i}" type="number" min="0" step="0.1" placeholder="No maximum" value="${band.max ?? ''}"></td>
+    <td><input aria-label="Band ${i + 1} multiplier" class="scale-multiplier" data-index="${i}" type="number" min="0" step="0.01" value="${band.multiplier}"></td>
+    <td><button class="remove" data-type="scale" data-index="${i}" type="button" aria-label="Remove scaling band">×</button></td></tr>`).join('');
+  $('timing-table').querySelector('tbody').innerHTML = settings.timing.map((band, i) => `
+    <tr><td><input aria-label="Timing band ${i + 1} upper FPU" class="timing-upto" data-index="${i}" type="number" min="0" step="0.1" value="${band.upTo}"></td>
+    <td><input aria-label="Timing band ${i + 1} duration hours" class="timing-hours" data-index="${i}" type="number" min="0" step="0.1" value="${band.hours}"></td>
+    <td><button class="remove" data-type="timing" data-index="${i}" type="button" aria-label="Remove timing band">×</button></td></tr>`).join('');
+  $('protein-adjustment-table').querySelector('tbody').innerHTML = settings.proteinAdjustments.map((rule, i) => `
+    <tr><td><input aria-label="Adjustment ${i + 1} protein-only duration hours" class="adjust-hours" data-index="${i}" type="number" min="0" step="0.1" value="${rule.hours}"></td>
+    <td><input aria-label="Adjustment ${i + 1} multiplier" class="adjust-multiplier" data-index="${i}" type="number" min="0" step="0.01" value="${rule.multiplier}"></td>
+    <td><button class="remove" data-type="adjustment" data-index="${i}" type="button" aria-label="Remove protein adjustment">×</button></td></tr>`).join('');
+}
+
+function getScaling(value) {
+  const matches = settings.scaling.filter(b => value >= b.min && (b.max === null || value <= b.max));
+  return matches.length === 1 ? matches[0] : null;
+}
+function calculate() {
+  const protein = readNumber('protein'), fat = readNumber('fat');
+  const proteinBand = getScaling(protein), fatBand = getScaling(fat);
+  const message = $('result-message');
+  if (!proteinBand || !fatBand) {
+    message.hidden = false; message.textContent = 'Each entered amount must match exactly one scaling range. Review the scaling bands in Settings.';
+    ['total-equivalent','total-fpu','upfront-equivalent','upfront-percent','extended-equivalent','extended-percent','duration'].forEach(id => $(id).textContent = '—');
+    $('math-lines').innerHTML = ''; return;
+  }
+  message.hidden = true;
+  const scaledProtein = protein * proteinBand.multiplier, scaledFat = fat * fatBand.multiplier;
+  const proteinCalories = scaledProtein * 4, fatCalories = scaledFat * 9;
+  const totalCalories = proteinCalories + fatCalories, totalEquivalent = totalCalories / 10, fpu = totalCalories / 100;
+  // The provisional up-front convention requested by the user: protein-only equivalent / total equivalent.
+  const proteinOnlyEquivalent = proteinCalories / 10;
+  const proteinOnlyFpu = proteinCalories / 100;
+  const proteinTiming = [...settings.timing].sort((a,b) => a.upTo - b.upTo).find(b => proteinOnlyFpu <= b.upTo);
+  const adjustment = proteinTiming ? settings.proteinAdjustments.find(rule => rule.hours === proteinTiming.hours) : null;
+  const adjustmentMultiplier = adjustment ? adjustment.multiplier : 1;
+  const adjustedProteinEquivalent = proteinOnlyEquivalent * adjustmentMultiplier;
+  const upfrontPercent = totalEquivalent === 0 ? 0 : adjustedProteinEquivalent / totalEquivalent * 100;
+  const extendedPercent = 100 - upfrontPercent;
+  const timing = [...settings.timing].sort((a,b) => a.upTo - b.upTo).find(b => fpu <= b.upTo);
+  $('total-equivalent').textContent = fmt(totalEquivalent); $('total-fpu').textContent = `${fmt(fpu)} FPU`;
+  $('upfront-percent').textContent = `${fmt(upfrontPercent, 1)}%`; $('upfront-equivalent').textContent = `${fmt(adjustedProteinEquivalent)}g equivalent`;
+  $('extended-percent').textContent = `${fmt(extendedPercent, 1)}%`; $('extended-equivalent').textContent = `${fmt(totalEquivalent - adjustedProteinEquivalent)}g equivalent`;
+  $('duration').textContent = timing ? `${fmt(timing.hours, 1)} hours` : 'No timing band configured';
+  const range = band => `${fmt(band.min)}–${band.max === null ? '∞' : fmt(band.max)}g × ${fmt(band.multiplier)}`;
+  $('math-lines').innerHTML = [
+    [`Protein scaling`, `${fmt(protein)}g in ${range(proteinBand)} = <strong>${fmt(scaledProtein)}g scaled protein</strong>`],
+    [`Fat scaling`, `${fmt(fat)}g in ${range(fatBand)} = <strong>${fmt(scaledFat)}g scaled fat</strong>`],
+    [`Protein calories`, `${fmt(scaledProtein)}g × 4 kcal/g = <strong>${fmt(proteinCalories)} kcal</strong>`],
+    [`Fat calories`, `${fmt(scaledFat)}g × 9 kcal/g = <strong>${fmt(fatCalories)} kcal</strong>`],
+    [`Total carb equivalent`, `(${fmt(proteinCalories)} + ${fmt(fatCalories)}) kcal ÷ 10 = <strong>${fmt(totalEquivalent)}g</strong>`],
+    [`Fat-protein units`, `${fmt(totalCalories)} kcal ÷ 100 = <strong>${fmt(fpu)} FPU</strong>`],
+    [`Protein-only Warsaw result`, `${fmt(proteinCalories)} kcal ÷ 10 = ${fmt(proteinOnlyEquivalent)}g; ${fmt(proteinCalories)} kcal ÷ 100 = ${fmt(proteinOnlyFpu)} FPU → <strong>${proteinTiming ? fmt(proteinTiming.hours,1) + ' hours' : 'no timing band'}</strong>`],
+    [`Protein-only adjustment`, `${fmt(proteinOnlyEquivalent)}g × ${fmt(adjustmentMultiplier)}${adjustment ? ` (configured for ${fmt(proteinTiming.hours,1)} hours)` : ' (no matching adjustment; default)'} = <strong>${fmt(adjustedProteinEquivalent)}g</strong>`],
+    [`Give up front (provisional)`, `${fmt(adjustedProteinEquivalent)}g ÷ ${fmt(totalEquivalent)}g × 100 = <strong>${fmt(upfrontPercent,1)}%</strong>`],
+    [`Extended portion`, `${fmt(totalEquivalent)}g − ${fmt(adjustedProteinEquivalent)}g = <strong>${fmt(totalEquivalent - adjustedProteinEquivalent)}g (${fmt(extendedPercent,1)}%)</strong>`]
+  ].map(([label, body], i) => `<div class="math-line ${i > 5 ? 'full' : ''}"><span class="formula">${label}</span>${body}</div>`).join('');
+}
+
+document.addEventListener('input', event => {
+  const target = event.target, index = Number(target.dataset.index);
+  if (target.matches('.scale-min')) settings.scaling[index].min = Number(target.value);
+  if (target.matches('.scale-max')) settings.scaling[index].max = target.value === '' ? null : Number(target.value);
+  if (target.matches('.scale-multiplier')) settings.scaling[index].multiplier = Number(target.value);
+  if (target.matches('.timing-upto')) settings.timing[index].upTo = Number(target.value);
+  if (target.matches('.timing-hours')) settings.timing[index].hours = Number(target.value);
+  if (target.matches('.adjust-hours')) settings.proteinAdjustments[index].hours = Number(target.value);
+  if (target.matches('.adjust-multiplier')) settings.proteinAdjustments[index].multiplier = Number(target.value);
+  calculate();
+});
+document.addEventListener('click', event => {
+  const button = event.target.closest('button'); if (!button) return;
+  if (button.id === 'add-band') { settings.scaling.push({ min: 0, max: null, multiplier: 1 }); renderSettings(); }
+  if (button.id === 'add-timing') { settings.timing.push({ upTo: 0, hours: 0 }); renderSettings(); }
+  if (button.id === 'add-adjustment') { settings.proteinAdjustments.push({ hours: 0, multiplier: 1 }); renderSettings(); }
+  if (button.dataset.type === 'scale') { settings.scaling.splice(Number(button.dataset.index), 1); renderSettings(); }
+  if (button.dataset.type === 'timing') { settings.timing.splice(Number(button.dataset.index), 1); renderSettings(); }
+  if (button.dataset.type === 'adjustment') { settings.proteinAdjustments.splice(Number(button.dataset.index), 1); renderSettings(); }
+  if (button.id === 'reset') { settings = JSON.parse(JSON.stringify(suppliedDefaults)); renderSettings(); }
+  calculate();
+});
+['protein','fat'].forEach(id => $(id).addEventListener('input', calculate));
+renderSettings(); calculate();

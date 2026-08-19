@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b6d58" />
+    <meta name="application-name" content="Steve's Sidekick" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon-192.png" type="image/png" />
+    <title>Steve's Sidekick</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <p class="eyebrow">Configurable meal calculator</p>
+        <h1>Steve’s Sidekick</h1>
+        <p class="intro">Meal math to help Steve think through scaled protein and fat: carb equivalents, an up-front percentage, and a configurable extended-bolus duration.</p>
+      </header>
+
+      <section class="notice" aria-label="Important note">
+        <strong>Review before using.</strong> This is a math tool, not medical advice or an insulin-dose calculator. Confirm the settings and any treatment decisions with your diabetes-care team.
+      </section>
+
+      <div class="layout">
+        <section class="card inputs" aria-labelledby="meal-heading">
+          <div class="section-heading">
+            <p class="step">01 · Meal</p>
+            <h2 id="meal-heading">Enter nutrition values</h2>
+          </div>
+          <div class="input-grid">
+            <label>Fat <span>grams</span>
+              <input id="fat" type="number" min="0" step="0.1" value="20" inputmode="decimal" />
+            </label>
+            <label>Protein <span>grams</span>
+              <input id="protein" type="number" min="0" step="0.1" value="30" inputmode="decimal" />
+            </label>
+          </div>
+          <p class="helper">Scaling is applied to protein and fat independently, using the ranges below.</p>
+        </section>
+
+        <section class="card results" aria-labelledby="results-heading">
+          <div class="section-heading">
+            <p class="step">02 · Results</p>
+            <h2 id="results-heading">Carb equivalents</h2>
+          </div>
+          <div id="result-message" class="result-message" hidden></div>
+          <div class="result-grid">
+            <article class="result total">
+              <p>Fat + protein carb equivalent</p>
+              <strong id="total-equivalent">—</strong><span>g</span>
+              <small id="total-fpu">— FPU</small>
+            </article>
+            <article class="result">
+              <p>Give up front</p>
+              <strong id="upfront-percent">—</strong>
+              <small id="upfront-equivalent">—</small>
+            </article>
+            <article class="result">
+              <p>Extended portion</p>
+              <strong id="extended-percent">—</strong>
+              <small id="extended-equivalent">—</small>
+            </article>
+          </div>
+          <div class="duration">
+            <span>Suggested extended-bolus duration</span>
+            <strong id="duration">—</strong>
+          </div>
+        </section>
+      </div>
+
+      <section class="card math" aria-labelledby="math-heading">
+        <div class="section-heading">
+          <p class="step">03 · Audit trail</p>
+          <h2 id="math-heading">The math, shown in full</h2>
+        </div>
+        <div id="math-lines" class="math-lines" aria-live="polite"></div>
+      </section>
+
+      <details class="card settings">
+        <summary><span class="summary-copy"><span class="step">04 · Settings</span><span>Configure scaling and timing</span></span><span class="summary-icon">+</span></summary>
+        <div class="settings-content">
+          <div>
+            <h2>Per-nutrient scaling bands</h2>
+            <p>For each nutrient independently, the amount must fall in one inclusive range. Multipliers are applied before Warsaw-method calculations.</p>
+          </div>
+          <div class="table-wrap">
+            <table id="scaling-table">
+              <thead><tr><th>Minimum g</th><th>Maximum g</th><th>Multiplier</th><th><span class="sr-only">Remove</span></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <button id="add-band" type="button" class="text-button">+ Add scaling band</button>
+
+          <div class="settings-divider"></div>
+          <div>
+            <h2>Extended-bolus timing bands</h2>
+            <p>The first row whose “up to FPU” value is at least the calculated total FPU is used. Add or adjust rows to match the plan you use.</p>
+          </div>
+          <div class="table-wrap">
+            <table id="timing-table">
+              <thead><tr><th>Up to FPU</th><th>Duration (hours)</th><th><span class="sr-only">Remove</span></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <button id="add-timing" type="button" class="text-button">+ Add timing band</button>
+
+          <div class="settings-divider"></div>
+          <div>
+            <h2>Protein-only up-front adjustment</h2>
+            <p>First find the protein-only timing using the timing bands above. When its duration matches a row below, multiply the protein-only carb equivalent by that multiplier before calculating the up-front share. Durations without a row use ×1.00.</p>
+          </div>
+          <div class="table-wrap">
+            <table id="protein-adjustment-table">
+              <thead><tr><th>Protein-only duration (hours)</th><th>Multiplier</th><th><span class="sr-only">Remove</span></th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <button id="add-adjustment" type="button" class="text-button">+ Add adjustment</button>
+          <button id="reset" type="button" class="reset-button">Restore supplied defaults</button>
+        </div>
+      </details>
+      <footer>Formula convention: 1 FPU = 100 kcal from fat and protein; carb equivalent = those calories ÷ 10. <a href="https://www.omnicalculator.com/health/warsaw-method" target="_blank" rel="noreferrer">Warsaw-method reference</a>.</footer>
+    </main>
+    <script src="app.js"></script>
+    <script>
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js');
+    </script>
+  </body>
+</html>
