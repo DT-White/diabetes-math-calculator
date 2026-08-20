@@ -8,7 +8,12 @@ const suppliedDefaults = {
     { min: 50, max: null, multiplier: 1 }
   ],
   timing: [
-    { upTo: 1, hours: 3 }, { upTo: 2, hours: 4 }, { upTo: 3, hours: 5 }, { upTo: 4, hours: 8 }
+    { min: 1, max: 1.9, hours: 3 },
+    { min: 2, max: 2.9, hours: 4 },
+    { min: 3, max: 3.9, hours: 5 },
+    { min: 4, max: 4.9, hours: 6 },
+    { min: 5, max: 5.9, hours: 7 },
+    { min: 6, max: null, hours: 8 }
   ],
   proteinAdjustments: [ { hours: 4, multiplier: .75 }, { hours: 5, multiplier: .6 }, { hours: 8, multiplier: .38 } ]
 };
@@ -25,7 +30,8 @@ function renderSettings() {
     <td><input aria-label="Band ${i + 1} multiplier" class="scale-multiplier" data-index="${i}" type="number" min="0" step="0.01" value="${band.multiplier}"></td>
     <td><button class="remove" data-type="scale" data-index="${i}" type="button" aria-label="Remove scaling band">×</button></td></tr>`).join('');
   $('timing-table').querySelector('tbody').innerHTML = settings.timing.map((band, i) => `
-    <tr><td><input aria-label="Timing band ${i + 1} upper FPU" class="timing-upto" data-index="${i}" type="number" min="0" step="0.1" value="${band.upTo}"></td>
+    <tr><td><input aria-label="Timing band ${i + 1} minimum FPU" class="timing-min" data-index="${i}" type="number" min="0" step="0.1" value="${band.min}"></td>
+    <td><input aria-label="Timing band ${i + 1} maximum FPU" class="timing-max" data-index="${i}" type="number" min="0" step="0.1" placeholder="No maximum" value="${band.max ?? ''}"></td>
     <td><input aria-label="Timing band ${i + 1} duration hours" class="timing-hours" data-index="${i}" type="number" min="0" step="0.1" value="${band.hours}"></td>
     <td><button class="remove" data-type="timing" data-index="${i}" type="button" aria-label="Remove timing band">×</button></td></tr>`).join('');
   $('protein-adjustment-table').querySelector('tbody').innerHTML = settings.proteinAdjustments.map((rule, i) => `
@@ -36,6 +42,10 @@ function renderSettings() {
 
 function getScaling(value) {
   const matches = settings.scaling.filter(b => value >= b.min && (b.max === null || value <= b.max));
+  return matches.length === 1 ? matches[0] : null;
+}
+function getTiming(fpu) {
+  const matches = settings.timing.filter(band => fpu >= band.min && (band.max === null || fpu <= band.max));
   return matches.length === 1 ? matches[0] : null;
 }
 function calculate() {
@@ -54,13 +64,13 @@ function calculate() {
   // The provisional up-front convention requested by the user: protein-only equivalent / total equivalent.
   const proteinOnlyEquivalent = proteinCalories / 10;
   const proteinOnlyFpu = proteinCalories / 100;
-  const proteinTiming = [...settings.timing].sort((a,b) => a.upTo - b.upTo).find(b => proteinOnlyFpu <= b.upTo);
+  const proteinTiming = getTiming(proteinOnlyFpu);
   const adjustment = proteinTiming ? settings.proteinAdjustments.find(rule => rule.hours === proteinTiming.hours) : null;
   const adjustmentMultiplier = adjustment ? adjustment.multiplier : 1;
   const adjustedProteinEquivalent = proteinOnlyEquivalent * adjustmentMultiplier;
   const upfrontPercent = totalEquivalent === 0 ? 0 : adjustedProteinEquivalent / totalEquivalent * 100;
   const extendedPercent = 100 - upfrontPercent;
-  const timing = [...settings.timing].sort((a,b) => a.upTo - b.upTo).find(b => fpu <= b.upTo);
+  const timing = getTiming(fpu);
   $('total-equivalent').textContent = fmt(totalEquivalent); $('total-fpu').textContent = `${fmt(fpu)} FPU`;
   $('upfront-percent').textContent = `${fmt(upfrontPercent, 1)}%`; $('upfront-equivalent').textContent = `${fmt(adjustedProteinEquivalent)}g equivalent`;
   $('extended-percent').textContent = `${fmt(extendedPercent, 1)}%`; $('extended-equivalent').textContent = `${fmt(totalEquivalent - adjustedProteinEquivalent)}g equivalent`;
@@ -85,7 +95,8 @@ document.addEventListener('input', event => {
   if (target.matches('.scale-min')) settings.scaling[index].min = Number(target.value);
   if (target.matches('.scale-max')) settings.scaling[index].max = target.value === '' ? null : Number(target.value);
   if (target.matches('.scale-multiplier')) settings.scaling[index].multiplier = Number(target.value);
-  if (target.matches('.timing-upto')) settings.timing[index].upTo = Number(target.value);
+  if (target.matches('.timing-min')) settings.timing[index].min = Number(target.value);
+  if (target.matches('.timing-max')) settings.timing[index].max = target.value === '' ? null : Number(target.value);
   if (target.matches('.timing-hours')) settings.timing[index].hours = Number(target.value);
   if (target.matches('.adjust-hours')) settings.proteinAdjustments[index].hours = Number(target.value);
   if (target.matches('.adjust-multiplier')) settings.proteinAdjustments[index].multiplier = Number(target.value);
@@ -94,7 +105,7 @@ document.addEventListener('input', event => {
 document.addEventListener('click', event => {
   const button = event.target.closest('button'); if (!button) return;
   if (button.id === 'add-band') { settings.scaling.push({ min: 0, max: null, multiplier: 1 }); renderSettings(); }
-  if (button.id === 'add-timing') { settings.timing.push({ upTo: 0, hours: 0 }); renderSettings(); }
+  if (button.id === 'add-timing') { settings.timing.push({ min: 0, max: null, hours: 0 }); renderSettings(); }
   if (button.id === 'add-adjustment') { settings.proteinAdjustments.push({ hours: 0, multiplier: 1 }); renderSettings(); }
   if (button.dataset.type === 'scale') { settings.scaling.splice(Number(button.dataset.index), 1); renderSettings(); }
   if (button.dataset.type === 'timing') { settings.timing.splice(Number(button.dataset.index), 1); renderSettings(); }
