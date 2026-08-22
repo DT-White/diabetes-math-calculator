@@ -1,4 +1,4 @@
-const CACHE_NAME = 'steves-sidekick-v3';
+const CACHE_NAME = 'steves-sidekick-v4';
 const APP_FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {

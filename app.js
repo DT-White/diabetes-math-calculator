@@ -45,7 +45,12 @@ function getScaling(value) {
   return matches.length === 1 ? matches[0] : null;
 }
 function getTiming(fpu) {
-  const matches = settings.timing.filter(band => fpu >= band.min && (band.max === null || fpu <= band.max));
+  // Avoid an FPU displayed as e.g. 5.00 missing the 5.0 band because of floating-point noise.
+  const boundaryTolerance = 1e-9;
+  const matches = settings.timing.filter(band =>
+    fpu + boundaryTolerance >= band.min &&
+    (band.max === null || fpu - boundaryTolerance <= band.max)
+  );
   return matches.length === 1 ? matches[0] : null;
 }
 function calculate() {
