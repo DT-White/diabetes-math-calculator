@@ -8,12 +8,12 @@ const suppliedDefaults = {
     { min: 50, max: null, multiplier: 1 }
   ],
   timing: [
-    { min: 1, max: 1.9, hours: 3 },
-    { min: 2, max: 2.9, hours: 4 },
-    { min: 3, max: 3.9, hours: 5 },
-    { min: 4, max: 4.9, hours: 6 },
-    { min: 5, max: 5.9, hours: 7 },
-    { min: 6, max: null, hours: 8 }
+    { min: '1.0', max: '1.9', hours: 3 },
+    { min: '2.0', max: '2.9', hours: 4 },
+    { min: '3.0', max: '3.9', hours: 5 },
+    { min: '4.0', max: '4.9', hours: 6 },
+    { min: '5.0', max: '5.9', hours: 7 },
+    { min: '6.0', max: null, hours: 8 }
   ],
   proteinAdjustments: [ { hours: 4, multiplier: .75 }, { hours: 5, multiplier: .6 }, { hours: 8, multiplier: .38 } ]
 };
@@ -45,15 +45,29 @@ function getScaling(value) {
   return matches.length === 1 ? matches[0] : null;
 }
 function getTiming(fpu) {
-  // Timing bands are supplied in tenths of an FPU. Classify from that same precision,
-  // e.g. 4.995 FPU becomes 5.0 FPU for timing-band selection.
-  const timingFpu = Math.round((fpu + Number.EPSILON) * 10) / 10;
+  const timingFpu = roundTimingFpu(fpu);
   const boundaryTolerance = 1e-9;
   const matches = settings.timing.filter(band =>
-    timingFpu + boundaryTolerance >= band.min &&
-    (band.max === null || timingFpu - boundaryTolerance <= band.max)
+    timingFpu + boundaryTolerance >= Number(band.min) &&
+    (band.max === null || timingFpu - boundaryTolerance <= Number(band.max))
   );
   return matches.length === 1 ? matches[0] : null;
+}
+function decimalPlaces(value) {
+  const text = String(value);
+  return text.includes('.') ? text.split('.')[1].length : 0;
+}
+function timingPrecision() {
+  return Math.max(0, ...settings.timing.flatMap(band => [band.min, band.max].filter(value => value !== null).map(decimalPlaces)));
+}
+function roundTimingFpu(fpu) {
+  const precision = timingPrecision();
+  const factor = 10 ** precision;
+  return Math.round((fpu + Number.EPSILON) * factor) / factor;
+}
+function formatTimingFpu(fpu) {
+  const precision = timingPrecision();
+  return fpu.toLocaleString(undefined, { minimumFractionDigits: precision, maximumFractionDigits: precision });
 }
 function calculate() {
   const protein = readNumber('protein'), fat = readNumber('fat');
@@ -71,8 +85,8 @@ function calculate() {
   // The provisional up-front convention requested by the user: protein-only equivalent / total equivalent.
   const proteinOnlyEquivalent = proteinCalories / 10;
   const proteinOnlyFpu = proteinCalories / 100;
-  const proteinTimingFpu = Math.round((proteinOnlyFpu + Number.EPSILON) * 10) / 10;
-  const totalTimingFpu = Math.round((fpu + Number.EPSILON) * 10) / 10;
+  const proteinTimingFpu = roundTimingFpu(proteinOnlyFpu);
+  const totalTimingFpu = roundTimingFpu(fpu);
   const proteinTiming = getTiming(proteinOnlyFpu);
   const adjustment = proteinTiming ? settings.proteinAdjustments.find(rule => rule.hours === proteinTiming.hours) : null;
   const adjustmentMultiplier = adjustment ? adjustment.multiplier : 1;
@@ -92,10 +106,10 @@ function calculate() {
     [`Fat calories`, `${fmt(scaledFat)}g × 9 kcal/g = <strong>${fmt(fatCalories)} kcal</strong>`],
     [`Total carb equivalent`, `(${fmt(proteinCalories)} + ${fmt(fatCalories)}) kcal ÷ 10 = <strong>${fmt(totalEquivalent)}g</strong>`],
     [`Fat-protein units`, `${fmt(totalCalories)} kcal ÷ 100 = <strong>${fmt(fpu)} FPU</strong>`],
-    [`Protein-only Warsaw result`, `${fmt(proteinCalories)} kcal ÷ 10 = ${fmt(proteinOnlyEquivalent)}g; ${fmt(proteinCalories)} kcal ÷ 100 = ${fmt(proteinOnlyFpu)} FPU (timing uses ${fmt(proteinTimingFpu,1)} FPU) → <strong>${proteinTiming ? fmt(proteinTiming.hours,1) + ' hours' : 'no timing band'}</strong>`],
+    [`Protein-only Warsaw result`, `${fmt(proteinCalories)} kcal ÷ 10 = ${fmt(proteinOnlyEquivalent)}g; ${fmt(proteinCalories)} kcal ÷ 100 = ${fmt(proteinOnlyFpu)} FPU (timing uses ${formatTimingFpu(proteinTimingFpu)} FPU, rounded to ${timingPrecision()} decimal place${timingPrecision() === 1 ? '' : 's'}) → <strong>${proteinTiming ? fmt(proteinTiming.hours,1) + ' hours' : 'no timing band'}</strong>`],
     [`Protein-only adjustment`, `${fmt(proteinOnlyEquivalent)}g × ${fmt(adjustmentMultiplier)}${adjustment ? ` (configured for ${fmt(proteinTiming.hours,1)} hours)` : ' (no matching adjustment; default)'} = <strong>${fmt(adjustedProteinEquivalent)}g</strong>`],
     [`Give up front (provisional)`, `${fmt(adjustedProteinEquivalent)}g ÷ ${fmt(totalEquivalent)}g × 100 = <strong>${fmt(upfrontPercent,1)}%</strong>`],
-    [`Extended portion`, `${fmt(totalEquivalent)}g − ${fmt(adjustedProteinEquivalent)}g = <strong>${fmt(totalEquivalent - adjustedProteinEquivalent)}g (${fmt(extendedPercent,1)}%)</strong>; total ${fmt(fpu)} FPU is classified as ${fmt(totalTimingFpu,1)} FPU for timing`]
+    [`Extended portion`, `${fmt(totalEquivalent)}g − ${fmt(adjustedProteinEquivalent)}g = <strong>${fmt(totalEquivalent - adjustedProteinEquivalent)}g (${fmt(extendedPercent,1)}%)</strong>; total ${fmt(fpu)} FPU is classified as ${formatTimingFpu(totalTimingFpu)} FPU for timing`]
   ].map(([label, body], i) => `<div class="math-line ${i > 5 ? 'full' : ''}"><span class="formula">${label}</span>${body}</div>`).join('');
 }
 
@@ -104,8 +118,8 @@ document.addEventListener('input', event => {
   if (target.matches('.scale-min')) settings.scaling[index].min = Number(target.value);
   if (target.matches('.scale-max')) settings.scaling[index].max = target.value === '' ? null : Number(target.value);
   if (target.matches('.scale-multiplier')) settings.scaling[index].multiplier = Number(target.value);
-  if (target.matches('.timing-min')) settings.timing[index].min = Number(target.value);
-  if (target.matches('.timing-max')) settings.timing[index].max = target.value === '' ? null : Number(target.value);
+  if (target.matches('.timing-min')) settings.timing[index].min = target.value;
+  if (target.matches('.timing-max')) settings.timing[index].max = target.value === '' ? null : target.value;
   if (target.matches('.timing-hours')) settings.timing[index].hours = Number(target.value);
   if (target.matches('.adjust-hours')) settings.proteinAdjustments[index].hours = Number(target.value);
   if (target.matches('.adjust-multiplier')) settings.proteinAdjustments[index].multiplier = Number(target.value);
@@ -114,7 +128,7 @@ document.addEventListener('input', event => {
 document.addEventListener('click', event => {
   const button = event.target.closest('button'); if (!button) return;
   if (button.id === 'add-band') { settings.scaling.push({ min: 0, max: null, multiplier: 1 }); renderSettings(); }
-  if (button.id === 'add-timing') { settings.timing.push({ min: 0, max: null, hours: 0 }); renderSettings(); }
+  if (button.id === 'add-timing') { settings.timing.push({ min: '0', max: null, hours: 0 }); renderSettings(); }
   if (button.id === 'add-adjustment') { settings.proteinAdjustments.push({ hours: 0, multiplier: 1 }); renderSettings(); }
   if (button.dataset.type === 'scale') { settings.scaling.splice(Number(button.dataset.index), 1); renderSettings(); }
   if (button.dataset.type === 'timing') { settings.timing.splice(Number(button.dataset.index), 1); renderSettings(); }
