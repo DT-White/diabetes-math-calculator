@@ -45,11 +45,13 @@ function getScaling(value) {
   return matches.length === 1 ? matches[0] : null;
 }
 function getTiming(fpu) {
-  // Avoid an FPU displayed as e.g. 5.00 missing the 5.0 band because of floating-point noise.
+  // Timing bands are supplied in tenths of an FPU. Classify from that same precision,
+  // e.g. 4.995 FPU becomes 5.0 FPU for timing-band selection.
+  const timingFpu = Math.round((fpu + Number.EPSILON) * 10) / 10;
   const boundaryTolerance = 1e-9;
   const matches = settings.timing.filter(band =>
-    fpu + boundaryTolerance >= band.min &&
-    (band.max === null || fpu - boundaryTolerance <= band.max)
+    timingFpu + boundaryTolerance >= band.min &&
+    (band.max === null || timingFpu - boundaryTolerance <= band.max)
   );
   return matches.length === 1 ? matches[0] : null;
 }
@@ -69,6 +71,8 @@ function calculate() {
   // The provisional up-front convention requested by the user: protein-only equivalent / total equivalent.
   const proteinOnlyEquivalent = proteinCalories / 10;
   const proteinOnlyFpu = proteinCalories / 100;
+  const proteinTimingFpu = Math.round((proteinOnlyFpu + Number.EPSILON) * 10) / 10;
+  const totalTimingFpu = Math.round((fpu + Number.EPSILON) * 10) / 10;
   const proteinTiming = getTiming(proteinOnlyFpu);
   const adjustment = proteinTiming ? settings.proteinAdjustments.find(rule => rule.hours === proteinTiming.hours) : null;
   const adjustmentMultiplier = adjustment ? adjustment.multiplier : 1;
@@ -88,10 +92,10 @@ function calculate() {
     [`Fat calories`, `${fmt(scaledFat)}g × 9 kcal/g = <strong>${fmt(fatCalories)} kcal</strong>`],
     [`Total carb equivalent`, `(${fmt(proteinCalories)} + ${fmt(fatCalories)}) kcal ÷ 10 = <strong>${fmt(totalEquivalent)}g</strong>`],
     [`Fat-protein units`, `${fmt(totalCalories)} kcal ÷ 100 = <strong>${fmt(fpu)} FPU</strong>`],
-    [`Protein-only Warsaw result`, `${fmt(proteinCalories)} kcal ÷ 10 = ${fmt(proteinOnlyEquivalent)}g; ${fmt(proteinCalories)} kcal ÷ 100 = ${fmt(proteinOnlyFpu)} FPU → <strong>${proteinTiming ? fmt(proteinTiming.hours,1) + ' hours' : 'no timing band'}</strong>`],
+    [`Protein-only Warsaw result`, `${fmt(proteinCalories)} kcal ÷ 10 = ${fmt(proteinOnlyEquivalent)}g; ${fmt(proteinCalories)} kcal ÷ 100 = ${fmt(proteinOnlyFpu)} FPU (timing uses ${fmt(proteinTimingFpu,1)} FPU) → <strong>${proteinTiming ? fmt(proteinTiming.hours,1) + ' hours' : 'no timing band'}</strong>`],
     [`Protein-only adjustment`, `${fmt(proteinOnlyEquivalent)}g × ${fmt(adjustmentMultiplier)}${adjustment ? ` (configured for ${fmt(proteinTiming.hours,1)} hours)` : ' (no matching adjustment; default)'} = <strong>${fmt(adjustedProteinEquivalent)}g</strong>`],
     [`Give up front (provisional)`, `${fmt(adjustedProteinEquivalent)}g ÷ ${fmt(totalEquivalent)}g × 100 = <strong>${fmt(upfrontPercent,1)}%</strong>`],
-    [`Extended portion`, `${fmt(totalEquivalent)}g − ${fmt(adjustedProteinEquivalent)}g = <strong>${fmt(totalEquivalent - adjustedProteinEquivalent)}g (${fmt(extendedPercent,1)}%)</strong>`]
+    [`Extended portion`, `${fmt(totalEquivalent)}g − ${fmt(adjustedProteinEquivalent)}g = <strong>${fmt(totalEquivalent - adjustedProteinEquivalent)}g (${fmt(extendedPercent,1)}%)</strong>; total ${fmt(fpu)} FPU is classified as ${fmt(totalTimingFpu,1)} FPU for timing`]
   ].map(([label, body], i) => `<div class="math-line ${i > 5 ? 'full' : ''}"><span class="formula">${label}</span>${body}</div>`).join('');
 }
 
